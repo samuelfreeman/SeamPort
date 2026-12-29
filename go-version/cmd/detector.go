@@ -5,7 +5,9 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -78,9 +80,13 @@ func detectViteProject(projectPath string) DetectionResult {
 	}
 
 	// Read package.json
-	pkgJSON := readPackageJSON(projectPath)
-	if pkgJSON == nil {
-		result.ErrorMessage = "package.json not found in project"
+	pkgJSON, err := readPackageJSON(projectPath)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			result.ErrorMessage = "package.json not found in project"
+		} else {
+			result.ErrorMessage = err.Error()
+		}
 		return result
 	}
 
@@ -135,17 +141,16 @@ func detectViteProject(projectPath string) DetectionResult {
 }
 
 // readPackageJSON reads and parses the package.json file
-func readPackageJSON(projectPath string) *PackageJSON {
+func readPackageJSON(projectPath string) (*PackageJSON, error) {
 	packagePath := filepath.Join(projectPath, "package.json")
 	data, err := os.ReadFile(packagePath)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("failed to read package.json: %w", err)
 	}
 
 	var pkg PackageJSON
-	err = json.Unmarshal(data, &pkg)
-	if err != nil {
-		return nil
+	if err := json.Unmarshal(data, &pkg); err != nil {
+		return nil, fmt.Errorf("failed to parse package.json: %w", err)
 	}
 
 	if pkg.Dependencies == nil {
@@ -155,7 +160,7 @@ func readPackageJSON(projectPath string) *PackageJSON {
 		pkg.DevDependencies = make(map[string]string)
 	}
 
-	return &pkg
+	return &pkg, nil
 }
 
 // isCRAProject checks for Create React App indicators
